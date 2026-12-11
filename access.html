@@ -31,9 +31,9 @@
       <label>Email <input name="email" id="email" type="email" required autocomplete="off" autocapitalize="off" maxlength="120"></label>
       <label>Name (optional) <input name="name" maxlength="60" autocomplete="off"></label>
     </div>
-    <label id="pwWrap">Password for their sign-in (optional, 6+ characters)
+    <label id="pwWrap">Password for their sign-in (optional, 6+ characters — leave blank and they'll get an email to set one)
       <input name="password" type="text" minlength="6" maxlength="60" autocomplete="off" autocapitalize="off"
-             placeholder="Leave blank if they already have a login">
+             placeholder="Leave blank to email them a set-password link">
     </label>
     <fieldset>
       <legend>Pages they can use</legend>
@@ -131,10 +131,16 @@
       if (password && password.length < 6) return (err.textContent = "Password must be at least 6 characters.");
       const btn = document.getElementById("save"); btn.disabled = true;
       try {
-        let note = "";
-        if (password) {
-          const r = await createStaffLogin(email, password);
-          note = r === "exists" ? " They already had a sign-in, so their existing password still works." : " Their sign-in was created.";
+        // Every staff email always gets a real sign-in right away. Otherwise anyone who knew the email
+        // could create that sign-in themselves and be treated as staff. With no password typed, a random
+        // one is used and the person is emailed a link to choose their own.
+        const pw = password || (crypto.randomUUID() + crypto.randomUUID());
+        const r = await createStaffLogin(email, pw);
+        let note = r === "exists" ? " They already had a sign-in, so their existing password still works."
+          : password ? " Their sign-in was created." : "";
+        if (r === "created" && !password) {
+          await sendPasswordResetEmail(auth, email);
+          note = " Their sign-in was created and they were emailed a link to set their password.";
         }
         await setDoc(doc(db, "staff", email), { name: f.name.value.trim(), pages, admin: f.admin.checked,
           updatedAt: serverTimestamp(), updatedBy: user.email });
